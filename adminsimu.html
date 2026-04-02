@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Dashboard</title>
+    <link rel="stylesheet" href="admin.css">
+    <link rel="stylesheet" href="alert.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Sidebar styling */
+        .sidebar {
+            width: 220px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background: #2c3e50;
+            height: 100%;
+            padding: 20px;
+            color: white;
+        }
+        .sidebar h2 { margin-bottom: 20px; }
+        .sidebar ul { list-style: none; padding: 0; }
+        .sidebar ul li { padding: 10px; cursor: pointer; }
+        .sidebar ul li:hover { background: #34495e; }
+
+        /* Main content */
+        .main-content {
+            margin-left: 240px;
+            padding: 20px;
+        }
+
+        /* Cards */
+        .apartment-card, .cylinder-card, .user-card {
+            background: #f5f5f5;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 10px;
+        }
+
+        /* Status colors */
+        .status.normal { color: green; font-weight: bold; }
+        .status.warning { color: orange; font-weight: bold; }
+        .status.critical { color: red; font-weight: bold; }
+
+        /* Buttons */
+        .user-card button { margin-top: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+    <h2>Admin Panel</h2>
+    <ul>
+        <li onclick="showSection('dashboard')"><i class="fa fa-chart-line"></i> Dashboard</li>
+        <li onclick="showSection('apartments')"><i class="fa fa-building"></i> Apartments</li>
+        <li onclick="showSection('cylinders')"><i class="fa fa-gas-pump"></i> Cylinders</li>
+        <li onclick="showSection('alerts')"><i class="fa fa-bell"></i> Alerts</li>
+        <li onclick="showSection('users')"><i class="fa fa-users"></i> Users</li>
+        <li onclick="showSection('messages')"><i class="fa fa-envelope"></i> Resident Messages</li>
+
+    </ul>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="main-content">
+
+    <!-- DASHBOARD -->
+    <div id="dashboard" class="section">
+        <h2>Admin Dashboard</h2>
+        <canvas id="gasChart" style="max-width:600px;"></canvas>
+        <canvas id="tempChart" style="max-width:600px;"></canvas>
+        <canvas id="riskChart" style="max-width:600px;"></canvas>
+    </div>
+
+    <!-- APARTMENTS -->
+    <div id="apartments" class="section" style="display:none;">
+        <h2>Apartments</h2>
+        <div id="apartmentList"></div>
+    </div>
+
+    <!-- CYLINDERS -->
+    <div id="cylinders" class="section" style="display:none;">
+        <h2>Cylinders</h2>
+        <div id="cylinderList"></div>
+    </div>
+
+    <!-- ALERTS -->
+    <div id="alerts" class="section" style="display:none;">
+        <h2>🚨 Alerts</h2>
+        <ul id="alertsList"></ul>
+    </div>
+
+    <!-- USERS -->
+    <div id="users" class="section" style="display:none;">
+        <h2>Users</h2>
+        <div id="userList"></div>
+    </div>
+    <!-- MESSAGES -->
+    <div id="messages" class="section" style="display:none;">
+        <h2>Messages</h2>
+        <ul id="adminMessages"></ul>
+        <input type="text" placeholder="No messages">
+        <input type="text" id="adminMessageInput" placeholder="Type your message">
+        <button id="sendAdminMessage">Send</button>
+    </div>
+
+</div>
+
+<script>
+/* ===================== DATA SIMULATION ===================== */
+let apartments = [
+    {name: "A101", gas: 70, temp: 25},
+    {name: "A102", gas: 50, temp: 28},
+    {name: "A103", gas: 35, temp: 32},
+    {name: "B201", gas: 20, temp: 38},
+    {name: "B202", gas: 45, temp: 30},
+    {name: "B203", gas: 60, temp: 27},
+    {name: "C301", gas: 15, temp: 40},
+    {name: "C302", gas: 55, temp: 26},
+    {name: "C303", gas: 70, temp: 29},
+    {name: "D401", gas: 40, temp: 33}
+];
+
+let cylinders = [
+    {apartment: "A101", name: "Kitchen", gas: 70, temp: 25, pressure: 40, valve: "Open"},
+    {apartment: "A101", name: "Backup", gas: 80, temp: 24, pressure: 35, valve: "Closed"},
+    {apartment: "A102", name: "Kitchen", gas: 50, temp: 28, pressure: 42, valve: "Open"},
+    {apartment: "A102", name: "Braai", gas: 65, temp: 26, pressure: 30, valve: "Closed"},
+    {apartment: "A103", name: "Kitchen", gas: 35, temp: 32, pressure: 38, valve: "Open"},
+    {apartment: "B201", name: "Kitchen", gas: 20, temp: 38, pressure: 45, valve: "Open"},
+    {apartment: "B201", name: "Backup", gas: 25, temp: 36, pressure: 40, valve: "Closed"},
+    {apartment: "B202", name: "Kitchen", gas: 45, temp: 30, pressure: 42, valve: "Open"},
+    {apartment: "B203", name: "Kitchen", gas: 60, temp: 27, pressure: 39, valve: "Open"},
+    {apartment: "C301", name: "Kitchen", gas: 15, temp: 40, pressure: 50, valve: "Open"},
+    {apartment: "C301", name: "Braai", gas: 20, temp: 38, pressure: 45, valve: "Closed"},
+    {apartment: "C302", name: "Kitchen", gas: 55, temp: 26, pressure: 36, valve: "Open"},
+    {apartment: "C303", name: "Kitchen", gas: 70, temp: 29, pressure: 40, valve: "Open"},
+    {apartment: "D401", name: "Kitchen", gas: 40, temp: 33, pressure: 42, valve: "Open"},
+];
+
+let users = [
+    {username: "admin1", role: "admin"},
+    {username: "resident1", role: "resident", apartment: "A101"},
+    {username: "resident2", role: "resident", apartment: "A102"},
+    {username: "resident3", role: "resident", apartment: "A103"},
+    {username: "resident4", role: "resident", apartment: "B201"},
+    {username: "resident5", role: "resident", apartment: "B202"},
+    {username: "resident6", role: "resident", apartment: "B203"},
+    {username: "resident7", role: "resident", apartment: "C301"},
+    {username: "resident8", role: "resident", apartment: "C302"},
+    {username: "resident9", role: "resident", apartment: "C303"},
+    {username: "resident10", role: "resident", apartment: "D401"}
+];
+
+/* ===================== SECTION SWITCH ===================== */
+function showSection(sectionId){
+    document.querySelectorAll(".section").forEach(sec => sec.style.display="none");
+    document.getElementById(sectionId).style.display = "block";
+
+    if(sectionId==="apartments") loadApartments();
+    if(sectionId==="cylinders") loadCylinders();
+    if(sectionId==="users") loadUsers();
+    if(sectionId==="alerts") checkAlerts();
+    if(sectionId==="messages")loadAdminMessages();
+}
+
+/* ===================== LOAD APARTMENTS ===================== */
+function loadApartments(){
+    let container = document.getElementById("apartmentList");
+    container.innerHTML = "";
+    apartments.forEach(a => {
+        let status = "Normal";
+        if(a.temp>35||a.gas<20) status="Critical";
+        else if(a.temp>30||a.gas<40) status="Warning";
+
+        container.innerHTML += `
+            <div class="apartment-card">
+                <h3>${a.name}</h3>
+                <p>🔥 Gas: ${a.gas.toFixed(1)}%</p>
+                <p>🌡 Temp: ${a.temp.toFixed(1)}°C</p>
+                <p class="status ${status.toLowerCase()}">${status}</p>
+            </div>`;
+    });
+}
+
+/* ===================== LOAD CYLINDERS ===================== */
+function loadCylinders(){
+    let container = document.getElementById("cylinderList");
+    container.innerHTML = "";
+    cylinders.forEach(c => {
+        let status = "Normal";
+        if(c.temp>35 || c.gas<20 || c.pressure>50) status="Critical";
+        else if(c.temp>30 || c.gas<40 || c.pressure>40) status="Warning";
+        if(status==="Warning"||status==="Critical") c.valve="Closed";
+        else c.valve="Open";
+
+        container.innerHTML += `
+            <div class="cylinder-card">
+                <h3>${c.apartment} - ${c.name}</h3>
+                <p>🔥 Gas: ${c.gas.toFixed(1)}%</p>
+                <p>🌡 Temp: ${c.temp.toFixed(1)}°C</p>
+                <p>⚡ Pressure: ${c.pressure} psi</p>
+                <p>🚪 Valve: ${c.valve}</p>
+                <p class="status ${status.toLowerCase()}">Status: ${status}</p>
+            </div>`;
+    });
+}
+
+/* ===================== LOAD USERS ===================== */
+function loadUsers(){
+    let container=document.getElementById("userList");
+    container.innerHTML="";
+    users.forEach(u=>{
+        container.innerHTML+=`
+            <div class="user-card">
+                <p>👤 Username: ${u.username}</p>
+                <p>🛡 Role: ${u.role}</p>
+                ${u.role==="resident"?`<p>🏢 Apartment: ${u.apartment}</p>`:""}
+                <button onclick="deleteUser('${u.username}')">❌ Delete</button>
+            </div>`;
+    });
+}
+
+function deleteUser(username){
+    users=users.filter(u=>u.username!==username);
+    loadUsers();
+}
+
+/* ===================== ALERTS ===================== */
+function checkAlerts(){
+    let alerts = [];
+    apartments.forEach(a=>{
+        if(a.gas<20) alerts.push(`⚠️ Low gas in Apartment ${a.name} (${a.gas.toFixed(1)}%)`);
+        if(a.temp>35) alerts.push(`🔥 High temperature in Apartment ${a.name} (${a.temp.toFixed(1)}°C)`);
+    });
+    cylinders.forEach(c=>{
+        if(c.gas<20) alerts.push(`⚠️ Low gas in ${c.name} of Apartment ${c.apartment} (${c.gas.toFixed(1)}%)`);
+        if(c.temp>35) alerts.push(`🔥 High temperature in ${c.name} of Apartment ${c.apartment} (${c.temp.toFixed(1)}°C)`);
+        if(c.pressure>50) alerts.push(`⚡ High pressure in ${c.name} of Apartment ${c.apartment} (${c.pressure} psi)`);
+    });
+    let list = document.getElementById("alertsList");
+    list.innerHTML = "";
+    if(alerts.length===0) list.innerHTML="<li>No alerts 🚀</li>";
+    else alerts.forEach(a=>list.innerHTML+=`<li>${a}</li>`);
+}
+
+/* ===================== DASHBOARD CHARTS ===================== */
+let gasChart,tempChart,riskChart;
+function getChartData(){
+    let labels=apartments.map(a=>a.name);
+    let gasData=apartments.map(a=>a.gas);
+    let tempData=apartments.map(a=>a.temp);
+    let riskData=apartments.map(a=>{
+        if(a.temp>35||a.gas<20) return 3;
+        if(a.temp>30||a.gas<40) return 2;
+        return 1;
+    });
+    return {labels,gasData,tempData,riskData};
+}
+
+function renderCharts(){
+    let data=getChartData();
+    if(gasChart) gasChart.destroy();
+    if(tempChart) tempChart.destroy();
+    if(riskChart) riskChart.destroy();
+
+    gasChart=new Chart(document.getElementById("gasChart"),{type:'bar',data:{labels:data.labels,datasets:[{label:"Gas Level (%)",data:data.gasData,backgroundColor:"blue"}]}});
+    tempChart=new Chart(document.getElementById("tempChart"),{type:'line',data:{labels:data.labels,datasets:[{label:"Temperature (°C)",data:data.tempData,borderColor:"red",fill:false}]}});
+    riskChart=new Chart(document.getElementById("riskChart"),{type:'bar',data:{labels:data.labels,datasets:[{label:"Risk Level (1=Low,3=High)",data:data.riskData,backgroundColor:["green","yellow","orange","red"]}]}});  
+}
+/* ===================== ADMIN MESSAGES ===================== */
+function loadAdminMessages(){
+    const container = document.getElementById("adminMessages");
+    container.innerHTML="";
+    const messages = window.sentMessages;
+    if(messages.length===0) container.innerHTML="<li>No messages yet.</li>";
+    else messages.forEach(msg=>{
+        container.innerHTML += `<li><strong>${msg.from==="resident"?"Resident":"You"} (${msg.resident}):</strong> ${msg.message} <em>${msg.time}</em></li>`;
+    });
+    container.scrollTop = container.scrollHeight;
+}
+
+document.getElementById("sendAdminMessage").addEventListener("click", ()=>{
+    const input = document.getElementById("adminMessageInput");
+    const msg = input.value.trim();
+    if(!msg) return alert("Enter a message!");
+    const time = new Date().toLocaleTimeString();
+    window.sentMessages.push({
+        from: "admin",
+        resident: "resident1", // For demo: send to resident1; can be extended
+        apartment: "A101",
+        message: msg,
+        time: time
+    });
+    input.value="";
+    loadAdminMessages();
+});
+
+
+/* ===================== AUTO UPDATE ===================== */
+setInterval(()=>{
+    apartments.forEach(a=>{ a.gas-=Math.random()*2; a.temp+=Math.random()*2-1; });
+    cylinders.forEach(c=>{ c.gas-=Math.random()*2; c.temp+=Math.random()*2-1; c.pressure+=Math.random()*1-0.5; });
+    renderCharts();
+    loadCylinders();
+    checkAlerts();
+    loadAdminMessages();
+},3000);
+
+renderCharts();
+</script>
+</body>
+</html>

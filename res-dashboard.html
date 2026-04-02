@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resident Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+
+<style>
+body { font-family: Arial, sans-serif; display:flex; margin:0; }
+.sidebar { width:220px; background:#1e1e2f; color:#fff; min-height:100vh; padding:20px; }
+.sidebar h2 { margin-bottom:20px; }
+.sidebar ul { list-style:none; padding:0; }
+.sidebar ul li { padding:10px; cursor:pointer; margin-bottom:10px; border-radius:5px; }
+.sidebar ul li:hover { background:#34344f; }
+
+.main-content { flex:1; padding:20px; }
+.section { display:none; }
+.section.active { display:block; }
+
+.apartment-card, .cylinder-card {
+  border:1px solid #ccc;
+  padding:15px;
+  border-radius:8px;
+  margin-bottom:15px;
+}
+
+.status.normal { color:green; font-weight:bold; }
+.status.warning { color:orange; font-weight:bold; }
+.status.critical { color:red; font-weight:bold; }
+
+#residentMessages { height:200px; overflow-y:auto; border:1px solid #ccc; padding:10px; margin-bottom:10px; }
+li i { margin-right:8px; color:#555; }
+
+#emergencyPanel {
+  display: none;
+  background: linear-gradient(135deg, #ff4d4d, #ff1a1a);
+  color: white;
+  padding: 20px 30px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  font-weight: bold;
+  box-shadow: 0 0 20px rgba(255, 0, 0, 0.6);
+  animation: flash 1.2s infinite;
+  max-width: 500px;
+}
+
+#emergencyPanel h2 {
+  margin-top: 0;
+  text-align: center;
+  font-size: 1.8em;
+}
+
+#emergencyPanel ul {
+  margin: 10px 0;
+  padding-left: 20px;
+}
+
+#emergencyPanel li {
+  margin-bottom: 5px;
+}
+
+#emergencyPanel button {
+  background-color: #fff;
+  color: #ff1a1a;
+  border: none;
+  padding: 10px 15px;
+  margin-top: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  transition: all 0.3s ease;
+}
+
+#emergencyPanel button:hover {
+  background-color: #ff1a1a;
+  color: #fff;
+  box-shadow: 0 0 10px rgba(255, 0, 0, 0.7);
+}
+
+@keyframes flash {
+  0% { box-shadow: 0 0 10px rgba(255,0,0,0.6); }
+  50% { box-shadow: 0 0 30px rgba(255,0,0,1); }
+  100% { box-shadow: 0 0 10px rgba(255,0,0,0.6); }
+}
+
+@keyframes flash {
+  0% { background:red; }
+  50% { background:#ff4d4d; }
+  100% { background:red; }
+}
+
+#typingIndicator { display:none; font-style:italic; margin-bottom:5px; color:#333; }
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+  <h2>Resident Panel</h2>
+  <ul>
+    <li onclick="showSection('overview')"><i class="fa fa-home"></i> Overview</li>
+    <li onclick="showSection('cylinders')"><i class="fa fa-gas-pump"></i> Cylinders</li>
+    <li onclick="showSection('alerts')"><i class="fa fa-bell"></i> Alerts</li>
+    <li onclick="showSection('safety')"><i class="fa fa-shield-alt"></i> Safety</li>
+    <li onclick="showSection('messages')"><i class="fa fa-comment-dots"></i> Messages</li>
+    <li onclick="showSection('reportIssue')"><i class="fa fa-envelope"></i> Report Issue</li>
+  </ul>
+</div>
+
+<div class="main-content">
+
+<div>
+  <button onclick="switchMode('auto')">Automatic Mode</button>
+  <button onclick="switchMode('manual')">Manual Mode</button>
+  <span id="currentMode">Current Mode: Automatic</span>
+</div>
+
+<div id="manualInputs" style="display:none; margin-top:10px;">
+  <h3>Manual Apartment Inputs</h3>
+  <div style="border:1px solid #ccc; padding:10px; border-radius:8px; margin-bottom:15px;">
+    <h4>Apartment Overview</h4>
+    Gas %: <input type="number" id="manualAptGas" min="0" max="100"><br><br>
+    Temp °C: <input type="number" id="manualAptTemp" min="0"><br>
+  </div>
+
+  <h3>Manual Cylinder Inputs</h3>
+  <div id="manualCylinderInputs"></div>
+
+  <button onclick="applyManualValues()">Apply Values</button>
+</div>
+
+<div id="emergencyPanel">
+  <h2>🚨 GAS LEAK DETECTED!</h2>
+  <button id="shutdownBtn">🛑 Shut Down Gas</button>
+  <h3>📞 Emergency Contacts</h3>
+  <p>Fire: 10111</p>
+  <p>Ambulance: 10177</p>
+  <p id="shutdownMsg"></p>
+  <button onclick="resetSystem()">Reset System</button>
+</div>
+
+<div id="overview" class="section active">
+  <h2>Apartment Overview</h2>
+  <div id="apartmentCard"></div>
+  <canvas id="gasChart"></canvas>
+  <canvas id="tempChart"></canvas>
+</div>
+
+<div id="cylinders" class="section">
+  <h2>Cylinders</h2>
+  <div id="cylinderList"></div>
+</div>
+
+<div id="alerts" class="section">
+  <h2>Alerts</h2>
+  <ul id="alertsList"></ul>
+</div>
+
+<div id="safety" class="section">
+  <h2>Safety Suggestions</h2>
+  <ul id="safetyList"></ul>
+</div>
+
+<div id="messages" class="section">
+  <h2>Messages</h2>
+  <div id="typingIndicator">Admin is typing...</div>
+  <ul id="residentMessages"></ul>
+  <input type="text" id="residentMessageInput" placeholder="Type your message">
+  <button id="sendMessage">Send</button>
+</div>
+
+<div id="reportIssue" class="section">
+  <h2>Report Issue to Admin</h2>
+  <div style="border:1px solid #ccc; padding:15px; border-radius:8px; max-width:400px;">
+    <label for="issue">Describe the issue:</label><br>
+    <textarea id="issue" rows="4" style="width:100%; margin-bottom:10px;"></textarea><br>
+
+    <label for="adminEmail">Admin Email:</label><br>
+    <input type="email" id="adminEmail" placeholder="admin@example.com" style="width:100%; margin-bottom:10px;"><br>
+
+    <button id="sendIssue">Send to Admin</button>
+  </div>
+</div>
+
+<script>
+// ------------------- DATA -------------------
+const currentResident = { username:"resident1", apartment:"A101" };
+let apartments = [ {name:"A101", gas:70, temp:25, tempHistory:[25], gasHistory:[70]} ];
+let cylinders = [
+  {apartment:"A101", name:"Kitchen", gas:15, temp:36, pressure:52, valve:"Open"},
+  {apartment:"A101", name:"Backup", gas:90, temp:22, pressure:30, valve:"Open"}
+];
+
+let systemLocked = false;
+let systemActive = true;
+window.sentMessages = [];
+
+// ------------------- SECTION SWITCH -------------------
+function showSection(id){
+  document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+// ------------------- OVERVIEW -------------------
+function loadApartmentOverview(){
+  const apt = apartments.find(a=>a.name===currentResident.apartment);
+  const container = document.getElementById("apartmentCard");
+  let status="Normal";
+  if(apt.temp>35||apt.gas<20) status="Critical";
+  else if(apt.temp>30||apt.gas<40) status="Warning";
+
+  container.innerHTML = `
+    <h3>Apartment ${apt.name}</h3>
+    <p>🔥 Gas: ${apt.gas.toFixed(1)}%</p>
+    <p>🌡 Temp: ${apt.temp.toFixed(1)}°C</p>
+    <p class="status ${status.toLowerCase()}">${status}</p>
+  `;
+  checkOverallEmergency();
+}
+// ------------------- SIMULATION LOOP -------------------
+function simulateApartment() {
+  if(!systemActive) return; // only simulate in active mode
+
+  const apt = apartments.find(a=>a.name===currentResident.apartment);
+  apt.gas = Math.max(0, apt.gas - Math.random() * 2); // simulate gas decrease
+  apt.temp += (Math.random() - 0.5) * 1; // small temp fluctuation
+
+  cylinders.filter(c=>c.apartment===currentResident.apartment).forEach(c=>{
+    if(c.valve === "Open"){
+      c.gas = Math.max(0, c.gas - Math.random() * 5);
+      c.temp += (Math.random() - 0.5) * 2;
+      c.pressure += (Math.random() - 0.5) * 1;
+    }
+  });
+
+  checkOverallEmergency();
+  loadApartmentOverview();
+  loadCylinders();
+  loadAlerts();
+  loadSafetySuggestions();
+  renderCharts();
+}
+
+// Run simulation every 3 seconds
+setInterval(simulateApartment, 3000);
+// ------------------- CYLINDERS -------------------
+function loadCylinders(){
+  const container=document.getElementById("cylinderList");
+  container.innerHTML="";
+  cylinders.filter(c=>c.apartment===currentResident.apartment).forEach(c=>{
+    let status="Normal";
+    if(c.temp>35||c.gas<20||c.pressure>50) status="Critical";
+    else if(c.temp>30||c.gas<40||c.pressure>40) status="Warning";
+
+    container.innerHTML += `
+      <div class="cylinder-card">
+        <h3>${c.name}</h3>
+        <p>🔥 Gas: ${c.gas.toFixed(1)}%</p>
+        <p>🌡 Temp: ${c.temp.toFixed(1)}°C</p>
+        <p>⚡ Pressure: ${c.pressure.toFixed(1)}</p>
+        <p>🚪 Valve: ${c.valve}</p>
+        <p class="status ${status.toLowerCase()}">Status: ${status}</p>
+      </div>
+    `;
+  });
+  checkOverallEmergency();
+}
+
+// ------------------- EMERGENCY -------------------
+// ------------------- EMERGENCY -------------------
+function handleEmergencyLevel(){
+  const panel = document.getElementById("emergencyPanel");
+  const apt = apartments.find(a=>a.name===currentResident.apartment);
+  const criticalItems = [];
+
+  // Check apartment
+  if(apt.gas < 20) criticalItems.push(`Apartment Gas (${apt.gas.toFixed(1)}%)`);
+  if(apt.temp > 35) criticalItems.push(`Apartment Temp (${apt.temp.toFixed(1)}°C)`);
+
+  // Check cylinders
+  cylinders.filter(c=>c.apartment===currentResident.apartment).forEach(c=>{
+    if(c.gas < 20) criticalItems.push(`Cylinder "${c.name}" Gas (${c.gas.toFixed(1)}%)`);
+    if(c.temp > 35) criticalItems.push(`Cylinder "${c.name}" Temp (${c.temp.toFixed(1)}°C)`);
+    if(c.pressure > 50) criticalItems.push(`Cylinder "${c.name}" Pressure (${c.pressure.toFixed(1)})`);
+  });
+
+  if(criticalItems.length > 0){
+    panel.style.display = "block";
+    panel.innerHTML = `
+      <h2>🚨 CRITICAL ALERT!</h2>
+      <p>The following are in critical condition:</p>
+      <ul>${criticalItems.map(i=>`<li>${i}</li>`).join('')}</ul>
+      <button id="shutdownBtn">🛑 Shut Down Gas</button>
+      <h3>📞 Emergency Contacts</h3>
+      <p>Fire: 10111</p>
+      <p>Ambulance: 10177</p>
+      <p id="shutdownMsg"></p>
+      <button onclick="resetSystem()">Reset System</button>
+    `;
+
+    // Re-add the shutdown button listener since we replaced HTML
+    document.getElementById("shutdownBtn").addEventListener("click", ()=> {
+      cylinders.forEach(c=>{ c.valve="Closed"; c.gas=0; });
+      systemLocked = true;
+      systemActive = false;
+      document.getElementById("shutdownMsg").textContent = "🛑 Gas system shut down!";
+      loadApartmentOverview();
+      loadCylinders();
+      loadAlerts();
+      loadSafetySuggestions();
+      renderCharts();
+    });
+
+  } else {
+    panel.style.display = "none";
+  }
+}
+
+// ------------------- SHUTDOWN -------------------
+document.getElementById("shutdownBtn").addEventListener("click", ()=>{
+  cylinders.forEach(c=>{ c.valve="Closed"; c.gas=0; });
+  systemLocked = true;
+  systemActive = false;
+  document.getElementById("shutdownMsg").textContent = "🛑 Gas system shut down!";
+  loadApartmentOverview();
+  loadCylinders();
+  loadAlerts();
+  loadSafetySuggestions();
+  renderCharts();
+});
+
+// ------------------- RESET -------------------
+function resetSystem(){
+  cylinders.forEach(c=>{ c.gas=70; c.temp=25; c.pressure=40; c.valve="Open"; });
+  apartments.forEach(a=>{ a.gas=70; a.temp=25; a.gasHistory=[70]; a.tempHistory=[25]; });
+  systemLocked = false;
+  systemActive = true;
+  document.getElementById("emergencyPanel").style.display="none";
+  document.getElementById("shutdownMsg").textContent = "✅ System reset complete.";
+  loadApartmentOverview();
+  loadCylinders();
+  loadAlerts();
+  loadSafetySuggestions();
+  renderCharts();
+}
+
+// ------------------- ALERTS -------------------
+function loadAlerts(){
+  const list = document.getElementById("alertsList");
+  list.innerHTML="";
+  cylinders.filter(c=>c.apartment===currentResident.apartment).forEach(c=>{
+    if(c.gas<20) list.innerHTML += `<li><i class="fa fa-triangle-exclamation"></i> Low gas in ${c.name}</li>`;
+    if(c.temp>35) list.innerHTML += `<li><i class="fa fa-fire"></i> High temp in ${c.name}</li>`;
+    if(c.pressure>50) list.innerHTML += `<li><i class="fa fa-gauge-high"></i> High pressure in ${c.name}</li>`;
+    if(c.valve==="Closed") list.innerHTML += `<li><i class="fa fa-ban"></i> ${c.name} auto-shutdown</li>`;
+  });
+  if(list.innerHTML==="") list.innerHTML=`<li><i class="fa fa-circle-check"></i> No alerts</li>`;
+}
+
+// ------------------- SAFETY -------------------
+function loadSafetySuggestions(){
+  const container=document.getElementById("safetyList");
+  container.innerHTML="";
+  cylinders.filter(c=>c.apartment===currentResident.apartment).forEach(c=>{
+    let icon="fa-shield-heart";
+    let message=`${c.name} is safe.`;
+    if(c.temp>35||c.gas<20||c.pressure>50){ icon="fa-skull-crossbones"; message=`Critical: ${c.name} requires immediate attention!`; }
+    else if(c.temp>30||c.gas<40||c.pressure>40){ icon="fa-triangle-exclamation"; message=`Warning: ${c.name} approaching unsafe levels.`; }
+    if(c.valve==="Closed" && message.includes("Critical")) message+=" 🚨 Auto-shutdown active.";
+    container.innerHTML += `<li><i class="fa ${icon}"></i> ${message}</li>`;
+  });
+}
+
+// ------------------- OVERALL EMERGENCY CHECK -------------------
+function checkOverallEmergency(){
+  const apt = apartments.find(a=>a.name===currentResident.apartment);
+  let aptStatus = "normal";
+  if(apt.temp > 35 || apt.gas < 20) aptStatus = "critical";
+  else if(apt.temp > 30 || apt.gas < 40) aptStatus = "warning";
+
+  let hasCritical=false, hasWarning=false;
+  cylinders.forEach(c=>{
+    if(c.apartment===currentResident.apartment){
+      if(c.temp>35||c.gas<20||c.pressure>50) hasCritical=true;
+      else if(c.temp>30||c.gas<40||c.pressure>40) hasWarning=true;
+    }
+  });
+
+  let riskLevel=0;
+  if(aptStatus==="critical" && hasCritical) riskLevel=3;
+  else if(aptStatus==="critical" || hasCritical) riskLevel=2;
+  else if(aptStatus==="warning" || hasWarning) riskLevel=1;
+
+  handleEmergencyLevel(riskLevel);
+}
+
+// ------------------- CHARTS -------------------
+let gasChart,tempChart;
+function renderCharts(){
+  const apt = apartments.find(a=>a.name===currentResident.apartment);
+  if(gasChart) gasChart.destroy();
+  gasChart = new Chart(document.getElementById("gasChart"),{
+    type:'bar',
+    data:{ labels:["Gas Level"], datasets:[{label:"Gas %", data:[apt.gas], backgroundColor:"blue"}] }
+  });
+  if(tempChart) tempChart.destroy();
+  tempChart = new Chart(document.getElementById("tempChart"),{
+    type:'line',
+    data:{ labels:["Temperature"], datasets:[{label:"Temp °C", data:[apt.temp], borderColor:"red", fill:false}] }
+  });
+}
+
+// ------------------- MANUAL MODE -------------------
+let currentMode="auto";
+function switchMode(mode){
+  currentMode=mode;
+  systemActive=(mode==="auto");
+  document.getElementById("manualInputs").style.display=(mode==="manual")?"block":"none";
+  document.getElementById("currentMode").textContent=`Current Mode: ${mode==="auto"?"Automatic":"Manual"}`;
+  if(mode==="manual") createManualInputs();
+}
+
+function createManualInputs(){
+  const apt = apartments.find(a=>a.name===currentResident.apartment);
+  document.getElementById("manualAptGas").value = apt.gas;
+  document.getElementById("manualAptTemp").value = apt.temp;
+
+  const container = document.getElementById("manualCylinderInputs");
+  container.innerHTML = "";
+  cylinders.filter(c=>c.apartment===currentResident.apartment).forEach((c, idx)=>{
+    container.innerHTML += `
+      <div style="margin-bottom:10px; border:1px solid #ccc; padding:5px; border-radius:5px;">
+        <h4>${c.name}</h4>
+        🔥Gas %: <input type="number" id="manualGas${idx}" value="${c.gas}" min="0" max="100"><br>
+        🌡Temp °C: <input type="number" id="manualTemp${idx}" value="${c.temp}" min="0"><br>
+        ⚡Pressure: <input type="number" id="manualPressure${idx}" value="${c.pressure}" min="0"><br>
+        🚪Valve: 
+        <select id="manualValve${idx}">
+          <option value="Open" ${c.valve==="Open" ? "selected" : ""}>Open</option>
+          <option value="Closed" ${c.valve==="Closed" ? "selected" : ""}>Closed</option>
+        </select>
+      </div>
+    `;
+  });
+}
+
+function applyManualValues(){
+  const apt = apartments.find(a=>a.name===currentResident.apartment);
+  apt.gas = parseFloat(document.getElementById("manualAptGas").value);
+  apt.temp = parseFloat(document.getElementById("manualAptTemp").value);
+
+  cylinders.filter(c=>c.apartment===currentResident.apartment).forEach((c, idx)=>{
+  c.gas = parseFloat(document.getElementById(`manualGas${idx}`).value);
+  c.temp = parseFloat(document.getElementById(`manualTemp${idx}`).value);
+  c.pressure = parseFloat(document.getElementById(`manualPressure${idx}`).value);
+  c.valve = document.getElementById(`manualValve${idx}`).value; // <-- update valve
+});
+
+  checkOverallEmergency();
+  loadApartmentOverview();
+  loadCylinders();
+  loadAlerts();
+  loadSafetySuggestions();
+  renderCharts();
+}
+
+// ------------------- MESSAGES -------------------
+function loadResidentMessages(){
+  const container=document.getElementById("residentMessages");
+  container.innerHTML="";
+  const messages = window.sentMessages.filter(msg=>msg.apartment===currentResident.apartment);
+  if(messages.length===0) container.innerHTML="<li>No messages yet.</li>";
+  messages.forEach(msg=>{
+    const icon = msg.from==="admin" ? "fa-user-shield" : "fa-user";
+    container.innerHTML += `<li><i class="fa ${icon}"></i> <strong>${msg.from}:</strong> ${msg.message}</li>`;
+  });
+  container.scrollTop = container.scrollHeight;
+}
+
+function generateAdminReply(message){
+  message = message.toLowerCase();
+  if(message.includes("gas")) return "⚠ We are checking your gas levels. Please stay safe.";
+  if(message.includes("leak")) return "🚨 Emergency team notified. Evacuate immediately!";
+  if(message.includes("help")) return "👨‍🔧 Help is on the way. Stay calm.";
+  if(message.includes("thank")) return "😊 You're welcome! Stay safe.";
+  return "📩 Message received. Admin will respond shortly.";
+}
+
+document.getElementById("sendMessage").addEventListener("click", ()=>{
+  const input=document.getElementById("residentMessageInput");
+  const msg=input.value.trim();
+  if(!msg) return alert("Enter a message!");
+
+  window.sentMessages.push({ from:"resident", resident:currentResident.username, apartment:currentResident.apartment, message:msg });
+  input.value="";
+  loadResidentMessages();
+
+  const typing=document.getElementById("typingIndicator");
+  typing.style.display="block";
+
+  setTimeout(()=>{
+    const reply = generateAdminReply(msg);
+    window.sentMessages.push({ from:"admin", resident:currentResident.username, apartment:currentResident.apartment, message:reply });
+    typing.style.display="none";
+    loadResidentMessages();
+  },1500);
+});
+
+// ------------------- REPORT ISSUE -------------------
+document.getElementById("sendIssue").addEventListener("click", () => {
+  const issue = document.getElementById("issue").value.trim();
+  const email = document.getElementById("adminEmail").value.trim();
+
+  if (!issue || !email) return alert("Fill in both fields!");
+
+  // Email format validation
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) return alert("Enter a valid admin email!");
+
+  // Push to resident messages (so it appears in messages panel)
+  window.sentMessages.push({
+    from: "resident",
+    resident: currentResident.username,
+    apartment: currentResident.apartment,
+    message: `Issue reported: ${issue} (Admin Email: ${email})`
+  });
+  loadResidentMessages();
+
+  // Open the default email client using mailto
+  const subject = encodeURIComponent(`Resident Issue from ${currentResident.apartment}`);
+  const body = encodeURIComponent(issue);
+  window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
+
+  // Clear input fields
+  document.getElementById("issue").value = "";
+  document.getElementById("adminEmail").value = "";
+});
+// ------------------- INITIAL LOAD -------------------
+loadApartmentOverview();
+loadCylinders();
+loadAlerts();
+loadSafetySuggestions();
+renderCharts();
+loadResidentMessages();
+</script>
+</body>
+</html>
